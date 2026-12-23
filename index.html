@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ativador Smart TV — Prime Video</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body {
+      background: linear-gradient(135deg, #0f171e 0%, #1a242f 100%);
+      color: #ffffff;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .card {
+      background: #1b2530;
+      border: 1px solid #2c3b4b;
+      border-radius: 16px;
+      padding: 28px 22px;
+      width: 100%;
+      max-width: 420px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(0, 168, 225, 0.15);
+      color: #00a8e1;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 20px;
+      margin-bottom: 12px;
+      letter-spacing: 0.5px;
+    }
+    h1 { font-size: 22px; margin-bottom: 8px; font-weight: 700; }
+    p.sub { font-size: 14px; color: #9fb1c1; margin-bottom: 22px; line-height: 1.4; }
+    .field { margin-bottom: 16px; }
+    label { display: block; font-size: 13px; color: #cbd5e1; margin-bottom: 6px; font-weight: 600; }
+    input {
+      width: 100%;
+      padding: 13px 14px;
+      border-radius: 10px;
+      border: 1px solid #334456;
+      background: #0f171e;
+      color: #ffffff;
+      font-size: 15px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input:focus { border-color: #00a8e1; }
+    input.code-input {
+      text-transform: uppercase;
+      letter-spacing: 3px;
+      font-weight: 700;
+      text-align: center;
+      font-size: 18px;
+    }
+    button {
+      width: 100%;
+      padding: 14px;
+      margin-top: 8px;
+      border: none;
+      border-radius: 10px;
+      background: #00a8e1;
+      color: #0f171e;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+    }
+    button:hover { background: #19b8f0; }
+    button:disabled { background: #3b4d5e; color: #8fa3b5; cursor: not-allowed; }
+    .status {
+      margin-top: 18px;
+      padding: 14px;
+      border-radius: 10px;
+      font-size: 14px;
+      line-height: 1.45;
+      display: none;
+      text-align: center;
+    }
+    .status.loading { display: block; background: rgba(0, 168, 225, 0.12); border: 1px solid #00a8e1; color: #7dd3fc; }
+    .status.success { display: block; background: rgba(34, 197, 94, 0.14); border: 1px solid #22c55e; color: #86efac; }
+    .status.error { display: block; background: rgba(239, 68, 68, 0.14); border: 1px solid #ef4444; color: #fca5a5; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <span class="badge">PRIME VIDEO TV</span>
+    <h1>Ativar Smart TV</h1>
+    <p class="sub">Preencha os dados abaixo para liberar o acesso automaticamente na sua televisão.</p>
+
+    <form id="ativarForm">
+      <div class="field">
+        <label for="chave">Chave de Acesso</label>
+        <input type="text" id="chave" placeholder="Ex: RC-XXXX ou TESTE123" required autocomplete="off">
+      </div>
+
+      <div class="field">
+        <label for="email">E-mail da Conta</label>
+        <input type="email" id="email" placeholder="seuemail@gmail.com" required>
+      </div>
+
+      <div class="field">
+        <label for="codigoTv">Código que aparece na TV</label>
+        <input type="text" id="codigoTv" class="code-input" placeholder="ABC123" maxlength="8" required autocomplete="off">
+      </div>
+
+      <button type="submit" id="btnAtivar">Ativar TV Agora</button>
+    </form>
+
+    <div id="statusBox" class="status"></div>
+  </div>
+
+  <script>
+    const API_URL = "https://" + "robo-prime-tv-production.up.railway.app/ativar-tv";
+    const form = document.getElementById("ativarForm");
+    const btn = document.getElementById("btnAtivar");
+    const statusBox = document.getElementById("statusBox");
+    const codigoInput = document.getElementById("codigoTv");
+
+    codigoInput.addEventListener("input", () => {
+      codigoInput.value = codigoInput.value.toUpperCase().replace(/\s+/g, "");
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const chave = document.getElementById("chave").value.trim();
+      const email = document.getElementById("email").value.trim().toLowerCase();
+      const codigoTv = codigoInput.value.trim();
+
+      btn.disabled = true;
+      btn.textContent = "Conectando à TV...";
+      statusBox.className = "status loading";
+      statusBox.textContent = "Aguarde! Estamos autenticando sua conta e enviando o código para a TV (pode levar até 30 segundos)...";
+
+      try {
+        const resposta = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chave, email, codigoTv })
+        });
+
+        const dados = await resposta.json();
+
+        if (resposta.ok && dados.sucesso) {
+          statusBox.className = "status success";
+          statusBox.textContent = dados.mensagem || "TV ativada com sucesso! Já pode aproveitar o Prime Video.";
+          codigoInput.value = "";
+        } else {
+          statusBox.className = "status error";
+          statusBox.textContent = dados.erro || dados.mensagem || "Não foi possível ativar. Verifique os dados e tente novamente.";
+        }
+      } catch (err) {
+        statusBox.className = "status error";
+        statusBox.textContent = "Erro de conexão com o servidor. Tente novamente em alguns segundos.";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Ativar TV Agora";
+      }
+    });
+  </script>
+</body>
+</html>
