@@ -24,6 +24,12 @@
       max-width: 420px;
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
     }
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
     .badge {
       display: inline-block;
       background: rgba(0, 168, 225, 0.15);
@@ -32,8 +38,12 @@
       font-weight: 700;
       padding: 5px 10px;
       border-radius: 20px;
-      margin-bottom: 12px;
       letter-spacing: 0.5px;
+    }
+    .step-indicator {
+      font-size: 12px;
+      color: #9fb1c1;
+      font-weight: 600;
     }
     h1 { font-size: 22px; margin-bottom: 8px; font-weight: 700; }
     p.sub { font-size: 14px; color: #9fb1c1; margin-bottom: 22px; line-height: 1.4; }
@@ -73,6 +83,32 @@
     }
     button:hover { background: #19b8f0; }
     button:disabled { background: #3b4d5e; color: #8fa3b5; cursor: not-allowed; }
+    button.btn-secondary {
+      background: transparent;
+      border: 1px solid #334456;
+      color: #9fb1c1;
+      margin-top: 10px;
+      font-size: 14px;
+      padding: 11px;
+    }
+    button.btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.05);
+      color: #ffffff;
+    }
+    .account-pill {
+      background: #0f171e;
+      border: 1px solid #2c3b4b;
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      color: #9fb1c1;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .account-pill strong { color: #ffffff; }
+    .hidden { display: none !important; }
     .status {
       margin-top: 18px;
       padding: 14px;
@@ -89,19 +125,32 @@
 </head>
 <body>
   <div class="card">
-    <span class="badge">PRIME VIDEO TV</span>
-    <h1>Ativar Smart TV</h1>
-    <p class="sub">Preencha os dados abaixo para liberar o acesso automaticamente na sua televisão.</p>
+    <div class="header-row">
+      <span class="badge">PRIME VIDEO TV</span>
+      <span class="step-indicator" id="stepIndicator">Etapa 1 de 2</span>
+    </div>
 
-    <form id="ativarForm">
+    <h1 id="cardTitle">Conectar Conta</h1>
+    <p class="sub" id="cardSub">Informe sua chave de acesso e o e-mail da conta para preparar a ativação da TV.</p>
+
+    <form id="loginForm">
       <div class="field">
         <label for="chave">Chave de Acesso</label>
-        <input type="text" id="chave" placeholder="Ex: RC-XXXX ou TESTE123" required autocomplete="off">
+        <input type="text" id="chave" placeholder="Digite sua chave de acesso" required autocomplete="off">
       </div>
 
       <div class="field">
         <label for="email">E-mail da Conta</label>
         <input type="email" id="email" placeholder="seuemail@gmail.com" required>
+      </div>
+
+      <button type="submit" id="btnLogin">Conectar Conta</button>
+    </form>
+
+    <form id="ativarForm" class="hidden">
+      <div class="account-pill">
+        <span>Conta conectada:</span>
+        <strong id="emailConectadoLabel"></strong>
       </div>
 
       <div class="field">
@@ -110,57 +159,121 @@
       </div>
 
       <button type="submit" id="btnAtivar">Ativar TV Agora</button>
+      <button type="button" id="btnVoltar" class="btn-secondary">Trocar conta ou chave</button>
     </form>
 
     <div id="statusBox" class="status"></div>
   </div>
-
   <script>
-    const API_URL = "https://" + "robo-prime-tv-production.up.railway.app/ativar-tv";
-    const form = document.getElementById("ativarForm");
-    const btn = document.getElementById("btnAtivar");
+    const BASE_API = "https://railway.app";
+
+    const loginForm = document.getElementById("loginForm");
+    const ativarForm = document.getElementById("ativarForm");
+    const btnLogin = document.getElementById("btnLogin");
+    const btnAtivar = document.getElementById("btnAtivar");
+    const btnVoltar = document.getElementById("btnVoltar");
     const statusBox = document.getElementById("statusBox");
     const codigoInput = document.getElementById("codigoTv");
+    const stepIndicator = document.getElementById("stepIndicator");
+    const cardTitle = document.getElementById("cardTitle");
+    const cardSub = document.getElementById("cardSub");
+    const emailConectadoLabel = document.getElementById("emailConectadoLabel");
+
+    let sessaoAtual = { chave: "", email: "" };
 
     codigoInput.addEventListener("input", () => {
       codigoInput.value = codigoInput.value.toUpperCase().replace(/\s+/g, "");
     });
 
-    form.addEventListener("submit", async (e) => {
+    function mostrarStatus(tipo, texto) {
+      statusBox.className = "status " + tipo;
+      statusBox.textContent = texto;
+    }
+
+    loginForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const chave = document.getElementById("chave").value.trim();
       const email = document.getElementById("email").value.trim().toLowerCase();
-      const codigoTv = codigoInput.value.trim();
 
-      btn.disabled = true;
-      btn.textContent = "Conectando à TV...";
-      statusBox.className = "status loading";
-      statusBox.textContent = "Aguarde! Estamos autenticando sua conta e enviando o código para a TV (pode levar até 30 segundos)...";
+      btnLogin.disabled = true;
+      btnLogin.textContent = "Autenticando conta...";
+      mostrarStatus("loading", "Aguarde! Validando chave e conectando na conta Prime Video (pode levar até 25 segundos)...");
 
       try {
-        const resposta = await fetch(API_URL, {
+        const resposta = await fetch(`${BASE_API}/login-prime`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chave, email, codigoTv })
+          body: JSON.stringify({ chave, email })
         });
 
         const dados = await resposta.json();
 
         if (resposta.ok && dados.sucesso) {
-          statusBox.className = "status success";
-          statusBox.textContent = dados.mensagem || "TV ativada com sucesso! Já pode aproveitar o Prime Video.";
-          codigoInput.value = "";
+          sessaoAtual = { chave, email };
+          emailConectadoLabel.textContent = email;
+
+          loginForm.classList.add("hidden");
+          ativarForm.classList.remove("hidden");
+          stepIndicator.textContent = "Etapa 2 de 2";
+          cardTitle.textContent = "Ativar Smart TV";
+          cardSub.textContent = "Digite o código exibido na tela da sua televisão para concluir.";
+
+          mostrarStatus("success", dados.mensagem || "Logado! Insira o código da tela de instruções do Prime Video");
+          codigoInput.focus();
         } else {
-          statusBox.className = "status error";
-          statusBox.textContent = dados.erro || dados.mensagem || "Não foi possível ativar. Verifique os dados e tente novamente.";
+          mostrarStatus("error", dados.erro || dados.mensagem || "Não foi possível conectar à conta. Verifique os dados.");
         }
       } catch (err) {
-        statusBox.className = "status error";
-        statusBox.textContent = "Erro de conexão com o servidor. Tente novamente em alguns segundos.";
+        mostrarStatus("error", "Erro de conexão com o servidor. Tente novamente em alguns segundos.");
       } finally {
-        btn.disabled = false;
-        btn.textContent = "Ativar TV Agora";
+        btnLogin.disabled = false;
+        btnLogin.textContent = "Conectar Conta";
       }
+    });
+
+    ativarForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const codigoTv = codigoInput.value.trim();
+
+      btnAtivar.disabled = true;
+      btnAtivar.textContent = "Enviando código para TV...";
+      mostrarStatus("loading", "Aguarde! Enviando o código de ativação para a sua TV...");
+
+      try {
+        const resposta = await fetch(`${BASE_API}/ativar-tv`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            chave: sessaoAtual.chave,
+            email: sessaoAtual.email,
+            codigoTv
+          })
+        });
+
+        const dados = await resposta.json();
+
+        if (resposta.ok && dados.sucesso) {
+          mostrarStatus("success", dados.mensagem || "TV ativada com sucesso! Já pode aproveitar o Prime Video.");
+          codigoInput.value = "";
+        } else {
+          mostrarStatus("error", dados.erro || dados.mensagem || "Não foi possível ativar. Confira o código da TV e tente novamente.");
+        }
+      } catch (err) {
+        mostrarStatus("error", "Erro de conexão com o servidor. Tente novamente em alguns segundos.");
+      } finally {
+        btnAtivar.disabled = false;
+        btnAtivar.textContent = "Ativar TV Agora";
+      }
+    });
+
+    btnVoltar.addEventListener("click", () => {
+      ativarForm.classList.add("hidden");
+      loginForm.classList.remove("hidden");
+      stepIndicator.textContent = "Etapa 1 de 2";
+      cardTitle.textContent = "Conectar Conta";
+      cardSub.textContent = "Informe sua chave de acesso e o e-mail da conta para preparar a ativação da TV.";
+      statusBox.className = "status";
+      codigoInput.value = "";
     });
   </script>
 </body>
